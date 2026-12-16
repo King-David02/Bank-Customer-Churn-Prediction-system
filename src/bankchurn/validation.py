@@ -25,6 +25,7 @@ def _feature_columns() -> dict[str, Column]:
         "EstimatedSalary": Column(float, Check.ge(0)),
         "NumOfProducts": Column(int, Check.in_range(1, 4)),
         "HasCrCard": Column(int, Check.isin([0, 1])),
+        "IsActiveMember": Column(int, Check.isin([0, 1])),
     }
 
 def build_schema(target: str = "Exited") -> DataFrameSchema:
