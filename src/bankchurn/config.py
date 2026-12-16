@@ -16,16 +16,17 @@ from pydantic import BaseModel, ConfigDict, Field
 
 logger = logging.getLogger(__name__)
 
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-class AdvancedModelConfig(BaseModel):
+
+class AdvancedModelConfig(StrictModel):
     """Settings for every model, passed to the factory in models_advanced.py.
 
     Each field is named <model name>_params and holds a plain dict. Pydantic
     accepts any keys inside the dict, and the factory merges them over its own
     defaults.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     logistic_regression_params: dict = Field(default_factory=dict)
     random_forest_params: dict = Field(default_factory=dict)
@@ -42,10 +43,8 @@ class AdvancedModelConfig(BaseModel):
     )
 
 
-class ModelConfig(BaseModel):
+class ModelConfig(StrictModel):
     """Model training configuration."""
-
-    model_config = ConfigDict(extra="forbid")
 
     type: str = "ensemble"
     test_size: float = Field(0.2, ge=0.0, le=0.4)
@@ -55,10 +54,8 @@ class ModelConfig(BaseModel):
     advanced_model: AdvancedModelConfig = AdvancedModelConfig()
 
 
-class DataConfig(BaseModel):
+class DataConfig(StrictModel):
     """Data preprocessing configuration."""
-
-    model_config = ConfigDict(extra="forbid")
 
     target_column: str = "Exited"
     categorical_features: List[str] = []
@@ -66,20 +63,16 @@ class DataConfig(BaseModel):
     drop_columns: List[str] = []
 
 
-class MlflowConfig(BaseModel):
+class MlflowConfig(StrictModel):
     """MLflow tracking configuration."""
-
-    model_config = ConfigDict(extra="forbid")
 
     tracking_uri: str = "file:./mlruns"
     experiment_name: str = "bankchurn"
     enabled: bool = True
 
 
-class BankChurnConfig(BaseModel):
+class BankChurnConfig(StrictModel):
     """Complete BankChurn configuration."""
-
-    model_config = ConfigDict(extra="forbid")
 
     model: ModelConfig
     data: DataConfig
