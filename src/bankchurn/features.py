@@ -2,6 +2,7 @@ from __future__ import annotations
 import logging
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.utils.validation import check_is_fitted
 
 logger = logging.getLogger(__name__)
 
@@ -18,30 +19,9 @@ class ChurnFeatureEngineer(BaseEstimator, TransformerMixin):
         self.create_bins = create_bins
         self.create_risk_score = create_risk_score
         
-    def fit(self, X: pd.DataFrame, y=None) -> ChurnFeatureEngineer:
-        return self
-    
-    def transform(self, X:pd.DataFrame) -> pd.DataFrame:
-        
-        X_new = X.copy()
-        n_original = X.shape[1]
-        
-        if self.create_interactions:
-            X_new = self._add_interactions(X_new)
-        if self.create_ratios:
-            X_new = self._add_ratios(X_new)
-        if self.create_bins:
-            X_new = self._add_bins(X_new)
-        if self.create_risk_score:
-            X_new = self._add_credit(X_new)
-        n_new = X_new.shape[1] - n_original
-        logger.info(f"Feature engineering: {n_original} → {X.shape[1]} features (+{n_new})")
-        return X_new
-    
-    
     @staticmethod
     def _add_interactions(X: pd.DataFrame) -> pd.DataFrame:
-        
+
         if "Age" in X.columns and "NumOfProducts" in X.columns:
             X["Age_x_NumProducts"] = X["Age"] * X["NumOfProducts"]
 
@@ -55,10 +35,10 @@ class ChurnFeatureEngineer(BaseEstimator, TransformerMixin):
             X["Age_x_Active"] = X["Age"] * X["IsActiveMember"]
 
         return X
-    
+
     @staticmethod
     def _add_ratios(X: pd.DataFrame) -> pd.DataFrame:
-        
+
         if "Balance" in X.columns and "EstimatedSalary" in X.columns:
             X["Balance_Salary_Ratio"] = X["Balance"] / (X["EstimatedSalary"] + 1)
 
@@ -69,10 +49,10 @@ class ChurnFeatureEngineer(BaseEstimator, TransformerMixin):
             X["Balance_per_Product"] = X["Balance"] / (X["NumOfProducts"] + 1)
 
         return X
-    
+
     @staticmethod
     def _add_bins(X: pd.DataFrame) -> pd.DataFrame:
-        
+
         if "Age" in X.columns:
             X["Age_Group"] = pd.cut(
                 X["Age"],
@@ -102,10 +82,10 @@ class ChurnFeatureEngineer(BaseEstimator, TransformerMixin):
             ).astype(str)
 
         return X
-    
+
     @staticmethod
-    def _add_credit(X: pd.DataFrame) -> pd.DataFrame:
-        
+    def _add_credit(X: pd.DataFrame, maximum_balance: float | None) -> pd.DataFrame:
+
         engagement_cols = ["IsActiveMember", "NumOfProducts", "Tenure", "HasCrCard"]
         available = [c for c in engagement_cols if c in X.columns]
         if len(available) >= 2:
@@ -122,8 +102,11 @@ class ChurnFeatureEngineer(BaseEstimator, TransformerMixin):
             X["Engagement_Score"] = score.mean(axis=1)
 
         # Financial risk score (higher = more risk of leaving)
-        if all(c in X.columns for c in ["Balance", "NumOfProducts"]):
-            bal_norm = X["Balance"] / (X["Balance"].max() + 1)
+        if (
+            maximum_balance is not None
+            and all(c in X.columns for c in ["Balance", "NumOfProducts"])
+        ):
+            bal_norm = X["Balance"] / (maximum_balance + 1)
             prod_inv = 1 - (X["NumOfProducts"] / 4.0)
             X["Financial_Risk"] = (bal_norm + prod_inv) / 2
 
@@ -136,3 +119,25 @@ class ChurnFeatureEngineer(BaseEstimator, TransformerMixin):
             X["Is_Single_Product"] = (X["NumOfProducts"] == 1).astype(int)
 
         return X
+        
+    def fit(self, X: pd.DataFrame, y=None) -> ChurnFeatureEngineer:
+        self.maximum_balance_ = float(X["Balance"].max()) if "Balance" in X.columns else None
+        return self
+    
+    def transform(self, X:pd.DataFrame) -> pd.DataFrame:
+        check_is_fitted(self, "maximum_balance_")
+        
+        X_new = X.copy()
+        n_original = X.shape[1]
+        
+        if self.create_interactions:
+            X_new = self._add_interactions(X_new)
+        if self.create_ratios:
+            X_new = self._add_ratios(X_new)
+        if self.create_bins:
+            X_new = self._add_bins(X_new)
+        if self.create_risk_score:
+            X_new = self._add_credit(X_new, self.maximum_balance_)
+        n_new = X_new.shape[1] - n_original
+        logger.info(f"Feature engineering: {n_original} → {X_new.shape[1]} features (+{n_new})")
+        return X_new
